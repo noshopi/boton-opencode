@@ -1,11 +1,14 @@
 import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { execFile } from "node:child_process"
+import { existsSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import path from "node:path"
 import { createSignal, For, onMount, Show } from "solid-js"
 
 const id = "orphan-fixer"
 const scriptPath = fileURLToPath(new URL("./fix_orphans.py", import.meta.url))
+const exePath = fileURLToPath(new URL("./fix_orphans.exe", import.meta.url))
+const hasExe = () => existsSync(exePath)
 
 type Killed = { id: string; title: string; dir: string }
 type Reassigned = Killed & { to: string }
@@ -25,9 +28,13 @@ function runFix(api: TuiPluginApi): Promise<Report> {
   const route = api.route.current
   const active = route.name === "session" ? String(route.params?.sessionID ?? "") : ""
   return new Promise((resolve, reject) => {
+    const cmd = hasExe() ? exePath : "python"
+    const args = hasExe()
+      ? [`--db=${db}`, `--cwd=${cwd}`, `--active=${active}`]
+      : [scriptPath, `--db=${db}`, `--cwd=${cwd}`, `--active=${active}`]
     execFile(
-      "python",
-      [scriptPath, `--db=${db}`, `--cwd=${cwd}`, `--active=${active}`],
+      cmd,
+      args,
       { timeout: 120_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true },
       (err, stdout, stderr) => {
         if (err) {
